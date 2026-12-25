@@ -1,0 +1,18 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "DustWalker.generated.h"
+
+UCLASS()
+class DUSTFALL_API ADustWalker : public ACharacter
+{
+    GENERATED_BODY()
+public:
+    ADustWalker();
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void OnConstruction(const FTransform& Transform) override;
+private:
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UIsoCamera> Boom;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UCameraComponent> Lens;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UWalkerBody> Body;
+};
