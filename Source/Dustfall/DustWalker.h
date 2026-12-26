@@ -10,9 +10,19 @@ class DUSTFALL_API ADustWalker : public ACharacter
 public:
     ADustWalker();
     virtual void Tick(float DeltaSeconds) override;
-    virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void OnConstruction(const FTransform &Transform) override;
+
 private:
-    UPROPERTY(VisibleAnywhere) TObjectPtr<class UIsoCamera> Boom;
-    UPROPERTY(VisibleAnywhere) TObjectPtr<class UCameraComponent> Lens;
-    UPROPERTY(VisibleAnywhere) TObjectPtr<class UWalkerBody> Body;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<class UInventoryComponent> Inventory;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<class UItemDatabase> ItemCatalog;
+    UPROPERTY(EditDefaultsOnly)
+    TSubclassOf<class UInventoryView> ViewClass;
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<class UIsoCamera> Boom;
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<class UCameraComponent> Lens;
+    UPROPERTY(VisibleAnywhere)
+    TObjectPtr<class UWalkerBody> Body;
 };

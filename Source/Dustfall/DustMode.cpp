@@ -1,7 +1,8 @@
 #include "DustMode.h"
+#include "InventoryTest.h"
 #include "DustWalker.h"
 #include "EngineUtils.h"
-#include "FieldPack.h"
+#include "FieldHUD.h"
 
 ADustMode::ADustMode()
 {
@@ -12,9 +13,11 @@ ADustMode::ADustMode()
 void ADustMode::StartPlay()
 {
     Super::StartPlay();
+#if WITH_EDITOR
+    RunInventoryTest(GetWorld());
+#endif
     int32 Count = 0;
     for (TActorIterator<ADustWalker> It(GetWorld()); It; ++It)
         ++Count;
     UE_LOG(LogTemp, Display, TEXT("Dustfall walk: level=%s walkers=%d"), *GetWorld()->GetMapName(), Count);
 }
-
