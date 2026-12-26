@@ -1,8 +1,9 @@
 #include "DustWalker.h"
-#include "IsoCamera.h"
-#include "InventoryView.h"
-#include "ItemDatabase.h"
-#include "FieldHUD.h"
+#include "Camera/IsoCamera.h"
+#include "Stats/StatsComponent.h"
+#include "Inventory/UI/InventoryView.h"
+#include "Inventory/ItemDatabase.h"
+#include "UI/FieldHUD.h"
 #include "UObject/ConstructorHelpers.h"
 #include "WalkerBody.h"
 #include "Camera/CameraComponent.h"
@@ -13,6 +14,7 @@
 ADustWalker::ADustWalker()
 {
     PrimaryActorTick.bCanEverTick = true;
+    Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
     Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
     static ConstructorHelpers::FClassFinder<UInventoryView> UI(TEXT("/Game/UI/WBP_Inventory"));
     ViewClass = UI.Class;

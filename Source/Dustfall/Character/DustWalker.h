@@ -13,6 +13,8 @@ public:
     virtual void OnConstruction(const FTransform &Transform) override;
 
 private:
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stats", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<class UStatsComponent> Stats;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, meta = (AllowPrivateAccess = "true"))
     TObjectPtr<class UInventoryComponent> Inventory;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (AllowPrivateAccess = "true"))

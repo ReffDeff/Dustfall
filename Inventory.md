@@ -17,7 +17,7 @@
 - OnInventoryChanged обновляет интерфейс. Не меняй те же инвентари из синхронных обработчиков операций, они защищены от повторного входа.
 - Стак содержит один класс и количество. При переносе копируются тип и количество. Индивидуальные модификации экземпляра не предусмотрены.
 - Для сохранения создай InventorySaveGame через Create Save Game Object. Заполни Records результатом MakeSnapshot, вызови Save Game To Slot. Для загрузки передай Records из Load Game From Slot и каталог в RestoreSnapshot. Если вернётся false, прежний инвентарь останется на месте. Состояние карты и автоматическое сохранение не входят в этот снимок.
-- Дизайн окна находится в Content/UI/WBP_Inventory. Оставь имена ListPanel, Capacity, Hint, CloseButton. Строки и фильтры создаёт InventoryView.cpp. Подсказка появляется при наведении. ЛКМ или ПКМ открывает действия под списком. G выбрасывает одну единицу. I, Tab или Esc закрывают окно.
+- Дизайн окна находится в Content/UI/WBP_Inventory. Оставь имена ListPanel, Capacity, Hint, CloseButton. Строки и фильтры создаёт [InventoryView.cpp](Source/Dustfall/Inventory/UI/InventoryView.cpp). Подсказка появляется при наведении. ЛКМ или ПКМ открывает действия под списком. G выбрасывает одну единицу. I, Tab или Esc закрывают окно.
 
 ## Проверка
 Запусти UnrealEditor с Dustfall.uproject и параметрами -game -InventoryTest -dx11. В отдельной игровой сессии проверка использует тестовые предметы Outpost и пишет строки ListTest в Saved/Logs/Dustfall.log. Изменения теста не сохраняются на карте.

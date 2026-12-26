@@ -12,13 +12,22 @@ E — подобрать предмет, I или Tab — рюкзак, ЛКМ �
 
 - Content/Maps/Outpost.umap — редактируемая карта. Объекты сгруппированы по папкам Outliner.
 - Content/Materials — материалы окружения.
-- Source/Dustfall/DustWalker — персонаж, ввод и перемещение.
-- Source/Dustfall/WalkerBody — модель из простых форм, цвета и анимация шага.
-- Source/Dustfall/IsoCamera — изометрическая камера.
-- Source/Dustfall/DustMode — правила появления игрока.
-- Source/Dustfall/Dust.cpp — регистрация игрового модуля.
+- Content/UI/WBP_Inventory — редактируемое окно инвентаря.
 
-- Source/Dustfall/InventoryComponent, InventoryItem и WorldItem — хранение и взаимодействие с предметами.
-- Content/UI/WBP_Inventory и Source/Dustfall/InventoryView — окно инвентаря, фильтры и сортировка.
+## Исходный код
+
+В [Source/Dustfall](Source/Dustfall) лежат файлы игрового модуля Dust.cpp и Dustfall.Build.cs. Классы сгруппированы по назначению.
+
+| Папка | Содержимое |
+| --- | --- |
+| [Game](Source/Dustfall/Game) | DustMode — правила игры и появление персонажа |
+| [Character](Source/Dustfall/Character) | DustWalker и WalkerBody — управление, движение и модель персонажа |
+| [Camera](Source/Dustfall/Camera) | IsoCamera — изометрическая камера |
+| [Stats](Source/Dustfall/Stats) | StatsComponent — здоровье, выносливость и броня |
+| [Interaction](Source/Dustfall/Interaction) | Interactable — общий интерфейс взаимодействия |
+| [Inventory](Source/Dustfall/Inventory) | InventoryItem, InventoryComponent, WorldItem, ItemDatabase и InventorySaveGame |
+| [Inventory/UI](Source/Dustfall/Inventory/UI) | InventoryView, InventoryButton и InventoryTemplate — список предметов и шаблон окна |
+| [UI](Source/Dustfall/UI) | FieldHUD — подсказки и индикаторы игрового мира |
+| [Tests](Source/Dustfall/Tests) | InventoryTest и StatsComponentTest — проверки инвентаря и характеристик |
 
 [Создание предметов, подключение контейнеров и тестирование](Inventory.md)

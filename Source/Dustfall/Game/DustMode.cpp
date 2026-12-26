@@ -1,8 +1,8 @@
 #include "DustMode.h"
-#include "InventoryTest.h"
-#include "DustWalker.h"
+#include "Tests/InventoryTest.h"
+#include "Character/DustWalker.h"
 #include "EngineUtils.h"
-#include "FieldHUD.h"
+#include "UI/FieldHUD.h"
 
 ADustMode::ADustMode()
 {

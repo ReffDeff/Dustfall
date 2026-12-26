@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Interactable.h"
+#include "Interaction/Interactable.h"
 #include "InventoryItem.h"
 #include "WorldItem.generated.h"
 

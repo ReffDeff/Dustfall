@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "InventoryComponent.h"
+#include "Inventory/InventoryComponent.h"
 #include "InventoryView.generated.h"
 
 UCLASS()

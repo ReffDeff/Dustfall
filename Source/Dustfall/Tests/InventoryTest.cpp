@@ -1,9 +1,9 @@
 #include "InventoryTest.h"
 #if WITH_EDITOR
-#include "InventoryView.h"
-#include "InventorySaveGame.h"
-#include "ItemDatabase.h"
-#include "WorldItem.h"
+#include "Inventory/UI/InventoryView.h"
+#include "Inventory/InventorySaveGame.h"
+#include "Inventory/ItemDatabase.h"
+#include "Inventory/WorldItem.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "UnrealClient.h"
