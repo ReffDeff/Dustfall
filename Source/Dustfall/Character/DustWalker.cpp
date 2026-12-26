@@ -1,4 +1,9 @@
 #include "DustWalker.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
 #include "Camera/IsoCamera.h"
 #include "Stats/StatsComponent.h"
 #include "Inventory/UI/InventoryView.h"
@@ -20,6 +25,18 @@ ADustWalker::ADustWalker()
     ViewClass = UI.Class;
     static ConstructorHelpers::FObjectFinder<UItemDatabase> DB(TEXT("/Game/Inventory/DA_ItemDatabase.DA_ItemDatabase"));
     ItemCatalog = DB.Object;
+    static ConstructorHelpers::FObjectFinder<UInputMappingContext> Context(TEXT("/Game/Input/IMC_Player"));
+    PlayerMapping = Context.Object;
+    static ConstructorHelpers::FObjectFinder<UInputAction> IAMove(TEXT("/Game/Input/IA_Move"));
+    MoveAction = IAMove.Object;
+    static ConstructorHelpers::FObjectFinder<UInputAction> IAZoom(TEXT("/Game/Input/IA_Zoom"));
+    ZoomAction = IAZoom.Object;
+    static ConstructorHelpers::FObjectFinder<UInputAction> IASprint(TEXT("/Game/Input/IA_Sprint"));
+    SprintAction = IASprint.Object;
+    static ConstructorHelpers::FObjectFinder<UInputAction> IAInteract(TEXT("/Game/Input/IA_Interact"));
+    InteractAction = IAInteract.Object;
+    static ConstructorHelpers::FObjectFinder<UInputAction> IAInventory(TEXT("/Game/Input/IA_Inventory"));
+    InventoryAction = IAInventory.Object;
     AutoPossessPlayer = EAutoReceiveInput::Player0;
     bUseControllerRotationYaw = false;
     GetCapsuleComponent()->InitCapsuleSize(34, 88);
@@ -45,28 +62,120 @@ void ADustWalker::OnConstruction(const FTransform &Transform)
     Body->ApplyPalette();
 }
 
+void ADustWalker::SetupPlayerInputComponent(UInputComponent *PlayerInputComponent)
+{
+    Super::SetupPlayerInputComponent(PlayerInputComponent);
+    auto *Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+    auto *PC = Cast<APlayerController>(GetController());
+    auto *Subsystem = PC ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()) : nullptr;
+    if (!ensure(Input && Subsystem && PlayerMapping && MoveAction && ZoomAction &&
+                SprintAction && InteractAction && InventoryAction))
+        return;
+
+    RemovePlayerMapping();
+    ActiveInput = Subsystem;
+    Subsystem->AddMappingContext(PlayerMapping, 0);
+    Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ADustWalker::MovePlayer);
+    Input->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &ADustWalker::Zoom);
+    Input->BindAction(SprintAction, ETriggerEvent::Started, this, &ADustWalker::BeginSprint);
+    Input->BindAction(SprintAction, ETriggerEvent::Completed, this, &ADustWalker::EndSprint);
+    Input->BindAction(SprintAction, ETriggerEvent::Canceled, this, &ADustWalker::EndSprint);
+    Input->BindAction(InteractAction, ETriggerEvent::Started, this, &ADustWalker::Interact);
+    Input->BindAction(InventoryAction, ETriggerEvent::Started, this, &ADustWalker::OpenInventory);
+}
+
+void ADustWalker::RemovePlayerMapping()
+{
+    EndSprint();
+    if (auto *Subsystem = ActiveInput.Get())
+        Subsystem->RemoveMappingContext(PlayerMapping);
+    ActiveInput.Reset();
+}
+
+void ADustWalker::UnPossessed()
+{
+    RemovePlayerMapping();
+    Super::UnPossessed();
+}
+
+void ADustWalker::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    RemovePlayerMapping();
+    Super::EndPlay(EndPlayReason);
+}
+
+void ADustWalker::MovePlayer(const FInputActionValue &Value)
+{
+    const FVector2D Axis = Value.Get<FVector2D>();
+    const FVector Local(Axis.Y, Axis.X, 0);
+    const FRotator View(0, Boom->GetComponentRotation().Yaw, 0);
+    AddMovementInput(View.RotateVector(Local.GetSafeNormal()), FMath::Min(Local.Size(), 1.0));
+}
+
+void ADustWalker::Zoom(const FInputActionValue &Value)
+{
+    Lens->SetOrthoWidth(FMath::Clamp(Lens->OrthoWidth - Value.Get<float>() * 130.f, 1050.f, 2600.f));
+}
+
+void ADustWalker::BeginSprint()
+{
+    if (!SpeedBeforeSprint.IsSet())
+    {
+        SpeedBeforeSprint = GetCharacterMovement()->MaxWalkSpeed;
+        GetCharacterMovement()->MaxWalkSpeed *= SprintMultiplier;
+    }
+}
+
+void ADustWalker::EndSprint()
+{
+    if (SpeedBeforeSprint.IsSet())
+    {
+        GetCharacterMovement()->MaxWalkSpeed = SpeedBeforeSprint.GetValue();
+        SpeedBeforeSprint.Reset();
+    }
+}
+
+void ADustWalker::Interact()
+{
+    if (auto *PC = Cast<APlayerController>(GetController()))
+        if (auto *HUD = Cast<AFieldHUD>(PC->GetHUD()))
+            HUD->Interact();
+}
+
+void ADustWalker::OpenInventory()
+{
+    auto *PC = Cast<APlayerController>(GetController());
+    if (!PC || !ViewClass)
+        return;
+
+    if (auto *Menu = CreateWidget<UInventoryView>(PC, ViewClass))
+    {
+        EndSprint();
+        Menu->Open(PC, Inventory);
+    }
+}
+
+TArray<FKey> ADustWalker::GetInventoryKeys() const
+{
+    if (auto *Subsystem = ActiveInput.Get())
+        return Subsystem->QueryKeysMappedToAction(InventoryAction);
+    return {};
+}
+
+FString ADustWalker::GetInteractKeyLabel() const
+{
+    if (auto *Subsystem = ActiveInput.Get())
+    {
+        const auto Keys = Subsystem->QueryKeysMappedToAction(InteractAction);
+        if (!Keys.IsEmpty())
+            return Keys[0].GetDisplayName().ToString();
+    }
+    return TEXT("—");
+}
+
 void ADustWalker::Tick(float Dt)
 {
     Super::Tick(Dt);
-    auto *PC = Cast<APlayerController>(GetController());
-    if (!PC)
-        return;
-    if (ViewClass && (PC->WasInputKeyJustPressed(EKeys::I) || PC->WasInputKeyJustPressed(EKeys::Tab)))
-    {
-        if (auto *Menu = CreateWidget<UInventoryView>(PC, ViewClass))
-            Menu->Open(PC, Inventory);
-        return;
-    }
-    if (auto *HUD = Cast<AFieldHUD>(PC->GetHUD()))
-        HUD->UpdateInteraction(PC, Dt);
-    auto Axis = [PC](FKey Positive, FKey Negative) {
-        return int(PC->IsInputKeyDown(Positive)) - int(PC->IsInputKeyDown(Negative));
-    };
-    const FRotator View(0, Boom->GetComponentRotation().Yaw, 0);
-    const FVector Input(Axis(EKeys::W, EKeys::S), Axis(EKeys::D, EKeys::A), 0);
-    AddMovementInput(View.RotateVector(Input.GetSafeNormal()));
-    const float Wheel = PC->GetInputAnalogKeyState(EKeys::MouseWheelAxis);
-    if (Wheel != 0)
-        Lens->SetOrthoWidth(FMath::Clamp(Lens->OrthoWidth - Wheel * 130, 1050.f, 2600.f));
+    // Procedural gait follows actual velocity, including braking after input stops.
     Body->Walk(Dt, GetVelocity().Size2D());
 }

@@ -1,0 +1,21 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "0.1.0",
+    "FriendlyName": "Dustfall Narrative",
+    "Description": "Foundation for Dustfall dialogue and quest tools.",
+    "Category": "Dustfall",
+    "CanContainContent": true,
+    "Modules": [
+        {
+            "Name": "DustfallNarrativeRuntime",
+            "Type": "Runtime",
+            "LoadingPhase": "Default"
+        },
+        {
+            "Name": "DustfallNarrativeEditor",
+            "Type": "Editor",
+            "LoadingPhase": "PostEngineInit"
+        }
+    ]
+}

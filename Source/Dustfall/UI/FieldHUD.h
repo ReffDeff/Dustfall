@@ -9,10 +9,17 @@ class AFieldHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD() override;
-    void UpdateInteraction(APlayerController *PC, float Delta);
+    void Interact();
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
     TWeakObjectPtr<AActor> Nearby;
-    float ScanTime = 0;
-    float WarningTime = 0;
+    void RefreshNearby();
+    FTimerHandle ScanTimer;
+    double WarningUntil = 0;
+    FString InventoryLabel;
+    FString InteractLabel;
 };

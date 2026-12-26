@@ -6,6 +6,7 @@ public class Dustfall : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateIncludePaths.Add(ModuleDirectory);
+        PrivateDependencyModuleNames.Add("EnhancedInput");
 
         PublicDependencyModuleNames.AddRange(new[]
         {

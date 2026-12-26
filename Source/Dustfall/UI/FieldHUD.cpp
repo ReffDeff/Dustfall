@@ -7,17 +7,34 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 
-void AFieldHUD::UpdateInteraction(APlayerController *PC, float Delta)
+#include "Character/DustWalker.h"
+#include "TimerManager.h"
+
+void AFieldHUD::BeginPlay()
 {
-    WarningTime -= Delta;
-    ScanTime -= Delta;
-    if (ScanTime > 0 && !PC->WasInputKeyJustPressed(EKeys::E))
-        return;
-    ScanTime = .12f;
+    Super::BeginPlay();
+    GetWorldTimerManager().SetTimer(ScanTimer, this, &AFieldHUD::RefreshNearby, .12f, true, 0.f);
+}
+
+void AFieldHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    GetWorldTimerManager().ClearTimer(ScanTimer);
+    Super::EndPlay(EndPlayReason);
+}
+
+void AFieldHUD::RefreshNearby()
+{
+    Nearby.Reset();
     auto *User = GetOwningPawn();
     if (!User)
         return;
-    Nearby.Reset();
+
+    if (auto *Walker = Cast<ADustWalker>(User))
+    {
+        const auto Keys = Walker->GetInventoryKeys();
+        InventoryLabel = Keys.IsEmpty() ? TEXT("—") : Keys[0].GetDisplayName().ToString();
+        InteractLabel = Walker->GetInteractKeyLabel();
+    }
     double Best = 190;
     FCollisionQueryParams Query;
     Query.AddIgnoredActor(User);
@@ -38,12 +55,20 @@ void AFieldHUD::UpdateInteraction(APlayerController *PC, float Delta)
         Nearby = *It;
         Best = D;
     }
-    if (Nearby.IsValid() && PC->WasInputKeyJustPressed(EKeys::E))
+}
+
+void AFieldHUD::Interact()
+{
+    // Recheck range and line of sight at the instant of the action.
+    RefreshNearby();
+    if (Nearby.IsValid())
     {
-        WarningTime = IInteractable::Execute_Interact(Nearby.Get(), User) ? 0 : 1.8f;
+        const bool Success = IInteractable::Execute_Interact(Nearby.Get(), GetOwningPawn());
+        WarningUntil = Success ? 0.0 : GetWorld()->GetTimeSeconds() + 1.8;
         Nearby.Reset();
     }
 }
+
 void AFieldHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -61,14 +86,14 @@ void AFieldHUD::DrawHUD()
         DrawRect(Gold, P.X - 3, P.Y - 3, 6, 6);
     }
     DrawRect(Ink, 18, H - 60, 270, 42);
-    DrawText(FString::Printf(TEXT("[I]   Рюкзак    %.2f / %.1f кг"), Bag->GetCurrentWeight(), Bag->MaxWeight), Paper,
+    DrawText(FString::Printf(TEXT("[%s]   Рюкзак    %.2f / %.1f кг"), *InventoryLabel, Bag->GetCurrentWeight(), Bag->MaxWeight), Paper,
              32, H - 50, nullptr, 1.25f);
     if (Nearby.IsValid())
     {
         DrawRect(Ink, W / 2 - 160, H * .65f, 320, 40);
-        DrawText(TEXT("[E]   ") + IInteractable::Execute_GetInteractionText(Nearby.Get(), GetOwningPawn()).ToString(),
+        DrawText(TEXT("[") + InteractLabel + TEXT("]   ") + IInteractable::Execute_GetInteractionText(Nearby.Get(), GetOwningPawn()).ToString(),
                  Gold, W / 2 - 145, H * .65f + 9, nullptr, 1.25f);
     }
-    if (WarningTime > 0)
+    if (GetWorld()->GetTimeSeconds() < WarningUntil)
         DrawText(TEXT("Действие недоступно. Проверьте вес."), Gold, W / 2 - 170, 19, nullptr, 1.2f);
 }

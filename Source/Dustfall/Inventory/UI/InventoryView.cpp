@@ -1,5 +1,6 @@
 #include "InventoryView.h"
 #include "InventoryButton.h"
+#include "Character/DustWalker.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -100,12 +101,22 @@ void UInventoryView::Open(APlayerController *PC, UInventoryComponent *Inventory,
     FInputModeUIOnly UI;
     UI.SetWidgetToFocus(TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
     PC->SetInputMode(UI);
+    PC->FlushPressedKeys();
     SetKeyboardFocus();
 }
 void UInventoryView::NativeConstruct()
 {
     Super::NativeConstruct();
     SetIsFocusable(true);
+    if (const auto *Walker = Cast<ADustWalker>(GetOwningPlayerPawn()))
+    {
+        const auto Keys = Walker->GetInventoryKeys();
+        if (auto *Label = Cast<UTextBlock>(GetWidgetFromName(TEXT("CloseText"))))
+        {
+            const FString Key = Keys.IsEmpty() ? TEXT("Esc") : Keys[0].GetDisplayName().ToString();
+            Label->SetText(FText::FromString(Key + TEXT("    Закрыть")));
+        }
+    }
     if (auto *B = Cast<UButton>(GetWidgetFromName(TEXT("CloseButton"))))
         B->OnClicked.AddUniqueDynamic(this, &UInventoryView::ClosePack);
     if (Bag)
@@ -306,7 +317,9 @@ void UInventoryView::Perform(int Action)
 FReply UInventoryView::NativeOnPreviewKeyDown(const FGeometry &G, const FKeyEvent &E)
 {
     auto K = E.GetKey();
-    if (K == EKeys::I || K == EKeys::Tab || K == EKeys::Escape)
+    // UI-only mode sends keyboard events to Slate while gameplay input is paused.
+    const auto *Walker = Cast<ADustWalker>(GetOwningPlayerPawn());
+    if (K == EKeys::Escape || (Walker && Walker->GetInventoryKeys().Contains(K)))
     {
         if (!E.IsRepeat())
             ClosePack();
