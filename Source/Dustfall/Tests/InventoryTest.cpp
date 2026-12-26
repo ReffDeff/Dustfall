@@ -5,12 +5,80 @@
 #include "Inventory/ItemDatabase.h"
 #include "Inventory/WorldItem.h"
 #include "EngineUtils.h"
+#include "Engine/GameViewportClient.h"
 #include "Kismet/GameplayStatics.h"
 #include "UnrealClient.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
+
+namespace
+{
+void TestPartialPickup(UWorld *World, UInventoryComponent *Bag, UItemDatabase *DB)
+{
+    const FName ID(TEXT("water_001"));
+    auto Water = DB->FindItem(ID);
+    const float PreviousLimit = Bag->MaxWeight;
+    Bag->MaxWeight = Bag->GetCurrentWeight() + 2.f;
+    auto *Stack = World->SpawnActor<AWorldItem>(AWorldItem::StaticClass(), Bag->GetOwner()->GetActorLocation(),
+                                               FRotator::ZeroRotator);
+    if (!Water || !Stack)
+    {
+        UE_LOG(LogTemp, Error, TEXT("ListTest water fixture missing"));
+        Bag->MaxWeight = PreviousLimit;
+        return;
+    }
+    Stack->ItemClass = Water;
+    Stack->Quantity = 10;
+    const auto Before = Bag->MakeSnapshot();
+    const int32 Count = Bag->GetItemCount(ID);
+    const bool Atomic = !Bag->AddItem(Water, 10) && Bag->GetItemCount(ID) == Count;
+    const bool Partial = Bag->GetMaxAddableQuantity(Water, 10) == 4 &&
+                         IInteractable::Execute_Interact(Stack, Bag->GetOwner()) && IsValid(Stack) &&
+                         Stack->Quantity == 6 && Bag->GetItemCount(ID) == Count + 4;
+    const bool Full = IsValid(Stack) && !IInteractable::Execute_Interact(Stack, Bag->GetOwner()) &&
+                      Stack->Quantity == 6 && Bag->GetItemCount(ID) == Count + 4;
+    Bag->MaxWeight = PreviousLimit;
+    const bool Rest = IsValid(Stack) && IInteractable::Execute_Interact(Stack, Bag->GetOwner()) &&
+                      !IsValid(Stack) && Bag->GetItemCount(ID) == Count + 10;
+    const bool Reset = Bag->RestoreSnapshot(Before, DB);
+    UE_LOG(LogTemp, Display, TEXT("ListTest partial=%d full=%d remainder=%d atomic=%d reset=%d"),
+           Partial, Full, Rest, Atomic, Reset);
+}
+
+void TestMenuStack(UWorld *World, UInventoryView *Menu)
+{
+    auto *PC = Menu->GetOwningPlayer();
+    auto *Bag = PC->GetPawn()->FindComponentByClass<UInventoryComponent>();
+    auto *Viewport = World->GetGameViewport();
+    auto *Overlay = CreateWidget<UInventoryView>(PC, Menu->GetClass());
+    Overlay->Open(PC, Bag);
+    const bool Nested = Overlay->IsInViewport() && Menu->IsInViewport() && Viewport->IgnoreInput();
+    Overlay->RemoveFromParent();
+    const bool Returned = Menu->IsInViewport() && UGameplayStatics::IsGamePaused(World) &&
+                          PC->bShowMouseCursor && Viewport->IgnoreInput();
+    const bool Focus = Menu->HasKeyboardFocus();
+    Menu->ClosePack();
+    const bool Resumed = !UGameplayStatics::IsGamePaused(World) && !Viewport->IgnoreInput();
+
+    const bool PreviousCursor = PC->bShowMouseCursor;
+    PC->bShowMouseCursor = true;
+    PC->SetInputMode(FInputModeUIOnly());
+    UGameplayStatics::SetGamePaused(World, true);
+    auto *BagMenu = CreateWidget<UInventoryView>(PC, Menu->GetClass());
+    BagMenu->Open(PC, Bag);
+    const bool PrePausedOpen = BagMenu->IsInViewport();
+    BagMenu->ClosePack();
+    BagMenu->ClosePack();
+    const bool Preserved = UGameplayStatics::IsGamePaused(World) && PC->bShowMouseCursor && Viewport->IgnoreInput();
+    UGameplayStatics::SetGamePaused(World, false);
+    PC->bShowMouseCursor = PreviousCursor;
+    PC->SetInputMode(FInputModeGameOnly());
+    UE_LOG(LogTemp, Display, TEXT("ListTest nested=%d returned=%d focus=%d resumed=%d prePausedOpen=%d preserved=%d"),
+           Nested, Returned, Focus, Resumed, PrePausedOpen, Preserved);
+}
+}
 
 // Explicit -InventoryTest only, in a disposable standalone game session.
 void RunInventoryTest(UWorld *World)
@@ -70,6 +138,7 @@ void RunInventoryTest(UWorld *World)
                 auto *Loaded = Cast<UInventorySaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
                 bool Restore = Loaded && Chest->RestoreSnapshot(Loaded->Records, DB) &&
                                Chest->GetCurrentWeight() == Bag->GetCurrentWeight() && Chest->GetItems().Num() == 4;
+                TestPartialPickup(World, Bag, DB);
                 Menu = CreateWidget<UInventoryView>(PC, UI);
                 if (!Menu.IsValid())
                     return false;
@@ -94,8 +163,7 @@ void RunInventoryTest(UWorld *World)
                 FScreenshotRequest::RequestScreenshot(TEXT("InventoryResources.png"), true, false);
             if (Frame == 55)
             {
-                Menu->ClosePack();
-                UE_LOG(LogTemp, Display, TEXT("ListTest resumed=%d"), !UGameplayStatics::IsGamePaused(World));
+                TestMenuStack(World, Menu.Get());
                 return false;
             }
             return true;

@@ -8,6 +8,7 @@
 #include "Kismet/GameplayStatics.h"
 
 #include "Character/DustWalker.h"
+#include "Character/WalkerBody.h"
 #include "TimerManager.h"
 
 void AFieldHUD::BeginPlay()
@@ -35,6 +36,10 @@ void AFieldHUD::RefreshNearby()
         InventoryLabel = Keys.IsEmpty() ? TEXT("—") : Keys[0].GetDisplayName().ToString();
         InteractLabel = Walker->GetInteractKeyLabel();
     }
+    const auto *Body = User->FindComponentByClass<UWalkerBody>();
+    if (Body && Body->IsPickingUp())
+        return;
+
     double Best = 190;
     FCollisionQueryParams Query;
     Query.AddIgnoredActor(User);
@@ -55,6 +60,8 @@ void AFieldHUD::RefreshNearby()
         Nearby = *It;
         Best = D;
     }
+    if (Nearby.IsValid())
+        InteractionText = IInteractable::Execute_GetInteractionText(Nearby.Get(), User).ToString();
 }
 
 void AFieldHUD::Interact()
@@ -63,9 +70,12 @@ void AFieldHUD::Interact()
     RefreshNearby();
     if (Nearby.IsValid())
     {
-        const bool Success = IInteractable::Execute_Interact(Nearby.Get(), GetOwningPawn());
+        auto *Body = GetOwningPawn()->FindComponentByClass<UWalkerBody>();
+        auto *Loot = Cast<AWorldItem>(Nearby.Get());
+        const bool Success = Loot && Body ? Body->StartPickup(Loot)
+                                          : IInteractable::Execute_Interact(Nearby.Get(), GetOwningPawn());
         WarningUntil = Success ? 0.0 : GetWorld()->GetTimeSeconds() + 1.8;
-        Nearby.Reset();
+        RefreshNearby();
     }
 }
 
@@ -90,9 +100,9 @@ void AFieldHUD::DrawHUD()
              32, H - 50, nullptr, 1.25f);
     if (Nearby.IsValid())
     {
-        DrawRect(Ink, W / 2 - 160, H * .65f, 320, 40);
-        DrawText(TEXT("[") + InteractLabel + TEXT("]   ") + IInteractable::Execute_GetInteractionText(Nearby.Get(), GetOwningPawn()).ToString(),
-                 Gold, W / 2 - 145, H * .65f + 9, nullptr, 1.25f);
+        DrawRect(Ink, W / 2 - 195, H * .65f, 390, 40);
+        DrawText(TEXT("[") + InteractLabel + TEXT("]   ") + InteractionText,
+                 Gold, W / 2 - 180, H * .65f + 9, nullptr, 1.25f);
     }
     if (GetWorld()->GetTimeSeconds() < WarningUntil)
         DrawText(TEXT("Действие недоступно. Проверьте вес."), Gold, W / 2 - 170, 19, nullptr, 1.2f);

@@ -22,4 +22,5 @@ private:
     double WarningUntil = 0;
     FString InventoryLabel;
     FString InteractLabel;
+    FString InteractionText;
 };

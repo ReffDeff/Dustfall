@@ -21,4 +21,7 @@ public:
     virtual bool CanInteract_Implementation(AActor *User) const override;
     virtual FText GetInteractionText_Implementation(AActor *User) const override;
     virtual bool Interact_Implementation(AActor *User) override;
+
+private:
+    bool bPickingUp = false;
 };

@@ -14,8 +14,6 @@ class DUSTFALL_API ADustWalker : public ACharacter
     GENERATED_BODY()
 public:
     ADustWalker();
-    virtual void Tick(float DeltaSeconds) override;
-    virtual void OnConstruction(const FTransform &Transform) override;
 
     virtual void SetupPlayerInputComponent(UInputComponent *PlayerInputComponent) override;
     virtual void UnPossessed() override;

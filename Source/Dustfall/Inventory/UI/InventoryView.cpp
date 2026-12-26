@@ -10,7 +10,8 @@
 #include "Components/SizeBox.h"
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
-#include "Kismet/GameplayStatics.h"
+#include "UI/MenuStackSubsystem.h"
+#include "Engine/World.h"
 
 namespace ListUI
 {
@@ -91,18 +92,19 @@ bool Less(const UInventoryItem &A, const UInventoryItem &B, int Sort)
 
 void UInventoryView::Open(APlayerController *PC, UInventoryComponent *Inventory, UInventoryComponent *Container)
 {
-    if (!PC || !Inventory || IsInViewport() || !UGameplayStatics::SetGamePaused(PC, true))
+    if (!IsValid(PC) || PC != GetOwningPlayer() || !IsValid(Inventory) || IsInViewport() || MenuStack.IsValid())
         return;
+
+    auto *Stack = PC->GetWorld()->GetSubsystem<UMenuStackSubsystem>();
+    if (!Stack)
+        return;
+
     Bag = Inventory;
     Other = Container;
     ShowingOther = false;
-    AddToViewport(50);
-    PC->bShowMouseCursor = true;
-    FInputModeUIOnly UI;
-    UI.SetWidgetToFocus(TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-    PC->SetInputMode(UI);
-    PC->FlushPressedKeys();
-    SetKeyboardFocus();
+    MenuStack = Stack;
+    if (!Stack->Push(this))
+        MenuStack.Reset();
 }
 void UInventoryView::NativeConstruct()
 {
@@ -131,19 +133,30 @@ void UInventoryView::NativeDestruct()
         Bag->OnInventoryChanged.RemoveDynamic(this, &UInventoryView::Refresh);
     if (Other)
         Other->OnInventoryChanged.RemoveDynamic(this, &UInventoryView::Refresh);
+    LeaveMenuStack();
     Super::NativeDestruct();
 }
-void UInventoryView::ClosePack()
+
+void UInventoryView::LeaveMenuStack()
 {
-    auto *PC = GetOwningPlayer();
-    RemoveFromParent();
-    if (PC)
+    if (auto *Stack = MenuStack.Get())
     {
-        PC->SetInputMode(FInputModeGameOnly());
-        PC->bShowMouseCursor = false;
-        UGameplayStatics::SetGamePaused(PC, false);
+        MenuStack.Reset();
+        Stack->Pop(this);
     }
 }
+
+void UInventoryView::RemoveFromParent()
+{
+    Super::RemoveFromParent();
+    LeaveMenuStack();
+}
+
+void UInventoryView::ClosePack()
+{
+    RemoveFromParent();
+}
+
 void UInventoryView::SortBy(int Column)
 {
     Desc = Sort == Column && !Desc;

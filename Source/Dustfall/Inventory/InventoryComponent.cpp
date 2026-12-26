@@ -53,25 +53,57 @@ TArray<UInventoryItem *> UInventoryComponent::GetItemsByType(EItemType Type) con
             Result.Add(Item);
     return Result;
 }
+int32 UInventoryComponent::LimitByWeight(TSubclassOf<UInventoryItem> Class, int32 Requested) const
+{
+    if (!Class || Requested <= 0)
+        return 0;
+
+    const double UnitWeight = Class.GetDefaultObject()->Weight;
+    if (!FMath::IsFinite(UnitWeight) || UnitWeight < 0)
+        return 0;
+    if (UnitWeight == 0)
+        return Requested;
+
+    const double Remaining = GetRemainingWeight();
+    if (Remaining <= 0)
+        return 0;
+
+    // Account for decimal kilogram round-off without granting an extra lightweight item.
+    const double Tolerance = FMath::Min(0.00001, UnitWeight * 0.0001);
+    const double Capacity = (Remaining + Tolerance) / UnitWeight;
+    return Capacity >= Requested ? Requested : FMath::FloorToInt(Capacity);
+}
+
 bool UInventoryComponent::CanCarryItem(TSubclassOf<UInventoryItem> Class, int32 Amount) const
 {
-    if (!Class || Amount <= 0)
-        return false;
-    const auto *Def = Class.GetDefaultObject();
-    return Def->Weight >= 0 && double(Def->Weight) * Amount <= GetRemainingWeight() + 0.00001;
+    return Amount > 0 && LimitByWeight(Class, Amount) == Amount;
 }
+
+int32 UInventoryComponent::GetMaxAddableQuantity(TSubclassOf<UInventoryItem> Class, int32 Requested) const
+{
+    if (!Class || Requested <= 0 || Class->HasAnyClassFlags(CLASS_Abstract))
+        return 0;
+    const auto *Def = Class.GetDefaultObject();
+    if (Def->ItemID.IsNone() || Def->MaxStackSize < 1)
+        return 0;
+
+    int32 Available = MAX_int32;
+    for (auto Item : Items)
+    {
+        if (Item->ItemID != Def->ItemID)
+            continue;
+        if (Item->GetClass() != Class.Get())
+            return 0;
+        Available -= Item->Quantity;
+    }
+    return LimitByWeight(Class, FMath::Min(Available, Requested));
+}
+
 bool UInventoryComponent::CanAddItem(TSubclassOf<UInventoryItem> Class, int32 Amount) const
 {
-    if (!CanCarryItem(Class, Amount) || Class->HasAnyClassFlags(CLASS_Abstract))
-        return false;
-    const auto *Def = Class.GetDefaultObject();
-    if (Def->ItemID.IsNone() || Def->MaxStackSize < 1 || GetItemCount(Def->ItemID) > MAX_int32 - Amount)
-        return false;
-    for (auto I : Items)
-        if (I->ItemID == Def->ItemID && I->GetClass() != Class.Get())
-            return false;
-    return true;
+    return Amount > 0 && GetMaxAddableQuantity(Class, Amount) == Amount;
 }
+
 bool UInventoryComponent::ContainsAmount(UInventoryItem *Item, int32 Amount) const
 {
     return IsValid(Item) && Items.Contains(Item) && Amount > 0 && Item->Quantity >= Amount;
@@ -120,15 +152,16 @@ bool UInventoryComponent::AddItem(TSubclassOf<UInventoryItem> Class, int32 Amoun
     Insert(Class, Amount, false);
     return true;
 }
-bool UInventoryComponent::Pickup(TSubclassOf<UInventoryItem> Class, int32 Amount)
+int32 UInventoryComponent::Pickup(TSubclassOf<UInventoryItem> Class, int32 Requested)
 {
-    if (bBusy || !CanAddItem(Class, Amount))
-        return false;
+    const int32 Amount = bBusy ? 0 : GetMaxAddableQuantity(Class, Requested);
+    if (Amount <= 0)
+        return 0;
     TGuardValue<bool> Guard(bBusy, true);
     Insert(Class, Amount, true);
     if (auto *Sound = Class.GetDefaultObject()->PickupSound.Get())
         UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation());
-    return true;
+    return Amount;
 }
 bool UInventoryComponent::RemoveItem(UInventoryItem *Item, int32 Amount)
 {

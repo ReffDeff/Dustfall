@@ -21,6 +21,7 @@ public:
     void SetFilter(int Category);
     virtual void NativeConstruct() override;
     virtual void NativeDestruct() override;
+    virtual void RemoveFromParent() override;
     virtual FReply NativeOnPreviewKeyDown(const FGeometry &Geometry, const FKeyEvent &Event) override;
     virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry &Geometry, const FPointerEvent &Event) override;
 
@@ -31,6 +32,8 @@ private:
     TObjectPtr<UInventoryComponent> Other;
     UPROPERTY(Transient)
     TObjectPtr<class UCanvasPanel> ActionStrip;
+    TWeakObjectPtr<class UMenuStackSubsystem> MenuStack;
+    void LeaveMenuStack();
     TWeakObjectPtr<UInventoryItem> Selected;
     int Filter = -1;
     int Sort = 0;

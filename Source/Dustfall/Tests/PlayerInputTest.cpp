@@ -4,6 +4,14 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/IsoCamera.h"
 #include "Character/DustWalker.h"
+#include "Character/WalkerBody.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/BlendSpace1D.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Inventory/InventoryComponent.h"
+#include "AssetCompilingManager.h"
+#include "UnrealClient.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -19,7 +27,8 @@ void RunPlayerInputTest(UWorld *World)
         return;
 
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(
-        World, [World, Frame = 0, Speed = 0.f, Width = 0.f, Passed = true](float) mutable {
+        World, [World, Frame = 0, Wait = 0, Reached = false, PeakStride = 0.,
+                Speed = 0.f, Width = 0.f, Sample = 0.f, Passed = true](float) mutable {
             if (++Frame < 8)
                 return true;
 
@@ -42,27 +51,70 @@ void RunPlayerInputTest(UWorld *World)
                 Passed &= OK;
                 UE_LOG(LogTemp, Display, TEXT("PlayerInputTest: %s=%d"), Name, OK);
             };
+            auto Scroll = [PC](float Steps) {
+                PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::MouseWheelAxis, IE_Axis, Steps));
+            };
+            auto *Mesh = Player->GetMesh();
+            auto *Anim = Mesh->GetSingleNodeInstance();
+            auto *Body = Player->FindComponentByClass<UWalkerBody>();
+            const bool Preview = FParse::Param(FCommandLine::Get(), TEXT("RigPreview"));
+            if (Frame > 89 && Frame <= 106)
+                PeakStride = FMath::Max(PeakStride, FVector::Dist(Mesh->GetSocketLocation(TEXT("foot_l")),
+                                                                  Mesh->GetSocketLocation(TEXT("foot_r"))));
+            if (Preview && Frame == 8)
+            {
+                FAssetCompilingManager::Get().FinishAllCompilation();
+                Lens->SetOrthoWidth(630.f);
+                FScreenshotRequest::RequestScreenshot(TEXT("SurvivorIdle.png"), false, false);
+            }
+            if (Frame == 10 && Body && Body->IsPickingUp() && ++Wait < 120)
+            {
+                if (Anim && Cast<UAnimSequence>(Anim->GetAnimationAsset()))
+                {
+                    if (Anim->GetCurrentTime() < .4f && !Bag->GetItems().IsEmpty())
+                        Expect(false, TEXT("NoEarlyPickup"));
+                    if (!Reached && Anim->GetCurrentTime() >= .33f)
+                    {
+                        Reached = true;
+                        const FVector Hand = Mesh->GetSocketLocation(TEXT("hand_r"));
+                        Expect(Hand.Z < Player->GetActorLocation().Z - 30.f, TEXT("HandLowered"));
+                        Expect(Bag->GetItems().IsEmpty(), TEXT("NoEarlyPickup"));
+                        if (Preview)
+                            FScreenshotRequest::RequestScreenshot(TEXT("SurvivorReach.png"), false, false);
+                    }
+                }
+                --Frame;
+                return true;
+            }
             switch (Frame)
             {
             case 8:
+                Expect(Anim && Cast<UBlendSpace1D>(Anim->GetAnimationAsset()) && Mesh->GetBoneIndex(TEXT("hand_r")) >= 0,
+                       TEXT("SkeletalLocomotion"));
+                Expect(Mesh->GetMaterial(0) != nullptr, TEXT("CharacterMaterial"));
                 Speed = Movement->MaxWalkSpeed;
                 Width = Lens->OrthoWidth;
                 Expect(Local.IsNearlyZero(), TEXT("Idle"));
                 Send(EKeys::E, IE_Pressed);
                 break;
             case 11:
+                Expect(Reached && !Body->IsPickingUp(), TEXT("PickupAnimation"));
+                if (Preview) Lens->SetOrthoWidth(1750.f);
+                Width = Lens->OrthoWidth;
                 Expect(Bag->GetItems().Num() == 1, TEXT("Pickup"));
                 Send(EKeys::E, IE_Released);
                 Send(EKeys::W, IE_Pressed);
-                Send(EKeys::MouseWheelAxis, IE_Axis);
+                Scroll(1.f);
                 break;
             case 14:
                 Expect(Local.Equals(FVector::ForwardVector, .001), TEXT("Forward"));
-                Expect(Lens->OrthoWidth < Width, TEXT("Zoom"));
+                Expect(Lens->OrthoWidth < Width && Lens->OrthoWidth > Width - 130.f, TEXT("ZoomInProgress"));
+                Sample = Lens->OrthoWidth;
                 Send(EKeys::D, IE_Pressed);
                 Send(EKeys::LeftShift, IE_Pressed);
                 break;
             case 17:
+                Expect(Lens->OrthoWidth < Sample && Lens->OrthoWidth >= Width - 130.f, TEXT("ZoomContinues"));
                 Expect(Local.Equals(FVector(1,1,0).GetSafeNormal(), .001), TEXT("Diagonal"));
                 Expect(Movement->MaxWalkSpeed > Speed, TEXT("Sprint"));
                 Send(EKeys::A, IE_Pressed);
@@ -104,6 +156,53 @@ void RunPlayerInputTest(UWorld *World)
                 Send(EKeys::I, IE_Pressed);
                 break;
             case 41:
+                Expect(FMath::IsNearlyEqual(Lens->OrthoWidth, Width - 130.f, .2f), TEXT("ZoomSettled"));
+                Scroll(1.f);
+                break;
+            case 42:
+                Scroll(1.f);
+                break;
+            case 45:
+                Sample = Lens->OrthoWidth;
+                Expect(Sample < Width - 130.f && Sample > Width - 390.f, TEXT("RapidScroll"));
+                Scroll(-1.f);
+                break;
+            case 48:
+                Expect(Lens->OrthoWidth > Sample, TEXT("ReverseZoom"));
+                Scroll(-20.f);
+                break;
+            case 68:
+                Expect(Lens->OrthoWidth == 2600.f, TEXT("ZoomOutLimit"));
+                Scroll(20.f);
+                break;
+            case 89:
+                Expect(Lens->OrthoWidth == 1050.f, TEXT("ZoomInLimit"));
+                Lens->SetOrthoWidth(Preview ? 630.f : 1750.f);
+                Send(EKeys::W, IE_Pressed);
+                break;
+            case 97:
+            case 106:
+            {
+                FVector Position, Filtered;
+                if (!Anim) return false;
+                Anim->GetBlendSpaceState(Position, Filtered);
+                const bool Walking = Frame == 97;
+                Expect(PeakStride > 35., Walking ? TEXT("WalkPose") : TEXT("RunPose"));
+                PeakStride = 0.;
+                Expect(Walking ? Position.X > 40 && Position.X < 80 : Position.X > 85,
+                       Walking ? TEXT("WalkBlend") : TEXT("RunBlend"));
+                if (Preview)
+                    FScreenshotRequest::RequestScreenshot(Walking ? TEXT("SurvivorWalk.png") : TEXT("SurvivorRun.png"), false, false);
+                if (Walking)
+                    Send(EKeys::LeftShift, IE_Pressed);
+                else
+                {
+                    Send(EKeys::LeftShift, IE_Released);
+                    Send(EKeys::W, IE_Released);
+                }
+                break;
+            }
+            case 115:
                 UE_LOG(LogTemp, Display, TEXT("PlayerInputTest: Passed=%d"), Passed);
                 return false;
             }

@@ -77,7 +77,10 @@ public:
     bool SplitStack(UInventoryItem *Item, int32 Amount);
     UFUNCTION(BlueprintCallable, Category = "Inventory")
     bool MergeStacks(UInventoryItem *From, UInventoryItem *Into);
-    bool Pickup(TSubclassOf<UInventoryItem> Class, int32 Amount);
+    UFUNCTION(BlueprintPure, Category = "Inventory")
+    int32 GetMaxAddableQuantity(TSubclassOf<UInventoryItem> Class, int32 Requested) const;
+    // Returns the count actually taken. AddItem and TransferItem remain all-or-nothing.
+    int32 Pickup(TSubclassOf<UInventoryItem> Class, int32 Requested);
     const auto &GetItems() const { return Items; }
 
 protected:
@@ -87,6 +90,7 @@ private:
     UPROPERTY(Transient, BlueprintReadOnly, Category = "Inventory", meta = (AllowPrivateAccess = "true"))
     TArray<TObjectPtr<UInventoryItem>> Items;
     bool bBusy = false;
+    int32 LimitByWeight(TSubclassOf<UInventoryItem> Class, int32 Requested) const;
     bool ContainsAmount(UInventoryItem *Item, int32 Amount) const;
     void Insert(TSubclassOf<UInventoryItem> Class, int32 Amount, bool bPickup);
     void Extract(UInventoryItem *Item, int32 Amount);

@@ -15,22 +15,36 @@ void AWorldItem::OnConstruction(const FTransform &Transform)
 }
 bool AWorldItem::CanInteract_Implementation(AActor *User) const
 {
-    return IsValid(this) && ItemClass && Quantity > 0 && IsValid(User) &&
+    return !bPickingUp && IsValid(this) && ItemClass && Quantity > 0 && IsValid(User) &&
            User->FindComponentByClass<UInventoryComponent>() && GetDistanceTo(User) <= 190;
 }
 FText AWorldItem::GetInteractionText_Implementation(AActor *User) const
 {
     if (!ItemClass)
         return FText::GetEmpty();
-    return FText::Format(NSLOCTEXT("Inventory", "Take", "Взять {0} × {1}"), ItemClass.GetDefaultObject()->ItemName,
+    const auto *Bag = IsValid(User) ? User->FindComponentByClass<UInventoryComponent>() : nullptr;
+    const int32 Count = Bag ? Bag->GetMaxAddableQuantity(ItemClass, Quantity) : 0;
+    const auto &Name = ItemClass.GetDefaultObject()->ItemName;
+    if (Bag && Count == 0)
+        return FText::Format(NSLOCTEXT("Inventory", "NoRoom", "{0} × {1} — нет места"), Name,
+                             FText::AsNumber(Quantity));
+    if (Count > 0 && Count < Quantity)
+        return FText::Format(NSLOCTEXT("Inventory", "TakePart", "Взять {0} × {1} из {2}"), Name,
+                             FText::AsNumber(Count), FText::AsNumber(Quantity));
+    return FText::Format(NSLOCTEXT("Inventory", "Take", "Взять {0} × {1}"), Name,
                          FText::AsNumber(Quantity));
 }
 bool AWorldItem::Interact_Implementation(AActor *User)
 {
     if (!CanInteract_Implementation(User))
         return false;
-    if (!User->FindComponentByClass<UInventoryComponent>()->Pickup(ItemClass, Quantity))
+    // Blueprint pickup callbacks may themselves try to interact with this actor.
+    TGuardValue<bool> Guard(bPickingUp, true);
+    const int32 Taken = User->FindComponentByClass<UInventoryComponent>()->Pickup(ItemClass, Quantity);
+    if (Taken <= 0)
         return false;
-    Destroy();
+    Quantity -= Taken;
+    if (Quantity == 0)
+        Destroy();
     return true;
 }

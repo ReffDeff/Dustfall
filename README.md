@@ -10,6 +10,16 @@ E — подобрать предмет, I или Tab — рюкзак, ЛКМ �
 
 Привязки игрового управления редактируются в [Content/Input](Content/Input) через IMC_Player. Для рюкзака действуют те же клавиши открытия и закрытия. Esc также закрывает окно.
 
+## Персонаж
+
+Модель SK_Survivor, скелет из 26 костей и материал лежат в [Content/Characters/Survivor](Content/Characters/Survivor). Исходная сцена Blender 4.5, FBX и палитра для повторного импорта лежат в [Art/Characters/Survivor](Art/Characters/Survivor). В Blender выдели Armature и открой Action Editor, чтобы выбрать клип.
+
+- В Animations/BS_Locomotion скорость задана в процентах от скорости бега. A_Idle соответствует 0, A_Walk — 66,67 (315 см/с), A_Run — 100 (472,5 см/с). Перемещением управляет CharacterMovement.
+- При нажатии E персонаж поворачивается к предмету, при необходимости делает короткий шаг и проигрывает A_Pickup. На это время движение и повторный подбор блокируются. В момент PickupContact через 13/30 секунды проверяются доступность предмета и расстояние, затем вызывается обычное взаимодействие. Если меняешь клип подбора, поставь Anim Notify Pickup Contact там, где рука касается предмета.
+- Для другой модели на том же скелете можно оставить клипы. При другой иерархии костей настрой IK Rig и IK Retargeter и проверь положение стоп и кисти после переноса.
+
+Для проверки запусти UnrealEditor-Cmd.exe с путём к Dustfall.uproject и параметрами `-game -PlayerInputTest -benchmark -fps=30 -seconds=8`. В Saved/Logs/Dustfall.log ожидается `PlayerInputTest: Passed=1`. Параметр `-RigPreview` добавляет четыре снимка в Saved/Screenshots/WindowsEditor.
+
 ## Файлы
 
 - Content/Maps/Outpost.umap — редактируемая карта. Объекты сгруппированы по папкам Outliner.
@@ -23,14 +33,14 @@ E — подобрать предмет, I или Tab — рюкзак, ЛКМ �
 | Папка | Содержимое |
 | --- | --- |
 | [Game](Source/Dustfall/Game) | DustMode — правила игры и появление персонажа |
-| [Character](Source/Dustfall/Character) | DustWalker и WalkerBody — управление, движение и модель персонажа |
+| [Character](Source/Dustfall/Character) | DustWalker, WalkerBody и AnimNotify_PickupContact — управление, анимации и момент подбора |
 | [Camera](Source/Dustfall/Camera) | IsoCamera — изометрическая камера |
 | [Stats](Source/Dustfall/Stats) | StatsComponent — здоровье, выносливость и броня |
 | [Interaction](Source/Dustfall/Interaction) | Interactable — общий интерфейс взаимодействия |
 | [Inventory](Source/Dustfall/Inventory) | InventoryItem, InventoryComponent, WorldItem, ItemDatabase и InventorySaveGame |
 | [Inventory/UI](Source/Dustfall/Inventory/UI) | InventoryView, InventoryButton и InventoryTemplate — список предметов и шаблон окна |
-| [UI](Source/Dustfall/UI) | FieldHUD — подсказки и индикаторы игрового мира |
-| [Tests](Source/Dustfall/Tests) | InventoryTest и StatsComponentTest — проверки инвентаря и характеристик |
+| [UI](Source/Dustfall/UI) | FieldHUD — подсказки и индикаторы, MenuStackSubsystem — окна, фокус и пауза |
+| [Tests](Source/Dustfall/Tests) | PlayerInputTest, InventoryTest и StatsComponentTest — управление, анимации, инвентарь и характеристики |
 
 [Создание предметов, подключение контейнеров и тестирование](Inventory.md)
 
